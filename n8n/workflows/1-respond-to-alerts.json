@@ -1,0 +1,350 @@
+{
+  "id": "plantonistaAlert",
+  "name": "1 · Respond to alerts",
+  "active": false,
+  "nodes": [
+    {
+      "id": "Alert-1",
+      "name": "Alertmanager",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "alerts",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "webhookId": "plantonista-alerts",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "plantonistaHook0",
+          "name": "Alertmanager token"
+        }
+      }
+    },
+    {
+      "id": "Alert-2",
+      "name": "One item per alert",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        220,
+        200
+      ],
+      "parameters": {
+        "fieldToSplitOut": "body.alerts",
+        "options": {}
+      }
+    },
+    {
+      "id": "Alert-3",
+      "name": "Decide",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        440,
+        200
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM on_alert($1, $2, $3, $4)",
+        "options": {
+          "queryReplacement": "={{ [$json.labels.alertname, $json.labels.host, $json.status, $json.annotations.summary] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "plantonistaDb000",
+          "name": "Incident database"
+        }
+      }
+    },
+    {
+      "id": "Alert-4",
+      "name": "Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        660,
+        200
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "act",
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "act",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "act"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "escalate",
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "escalate",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "escalate"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "closed",
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "closed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "closed"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "Alert-5",
+      "name": "Run the playbook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://runner:8000/run",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ action: $json.action, host: $json.host }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "plantonistaRun00",
+          "name": "Runner token"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "Alert-6",
+      "name": "Record the result",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM on_action_finished($1, $2, $3)",
+        "options": {
+          "queryReplacement": "={{ [$('Decide').item.json.action_id, $json.ok === true, $json.detail ?? $json.error?.message ?? 'no answer from the runner'] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "plantonistaDb000",
+          "name": "Incident database"
+        }
+      }
+    },
+    {
+      "id": "Alert-7",
+      "name": "Call a person",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        900,
+        200
+      ],
+      "parameters": {
+        "fromEmail": "plantonista@plantonista.lab",
+        "toEmail": "oncall@plantonista.lab",
+        "subject": "=[ACT NOW] {{ $json.summary }}",
+        "emailFormat": "text",
+        "text": "={{ $json.summary }}.\n\n{{ $json.action ? 'The automation reached its limit and stopped. It will not touch ' + $json.host + ' again for this incident.' : 'No automatic action is defined for ' + $json.alert + '.' }}\n\nWhat was tried (UTC):\n{{ $json.history }}\n\nIncident {{ $json.incident_id }} · {{ $json.alert }} · {{ $json.host }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "plantonistaMail0",
+          "name": "Mail"
+        }
+      }
+    },
+    {
+      "id": "Alert-8",
+      "name": "Report the end",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        900,
+        400
+      ],
+      "parameters": {
+        "fromEmail": "plantonista@plantonista.lab",
+        "toEmail": "oncall@plantonista.lab",
+        "subject": "=[{{ $json.outcome === 'fixed automatically' ? 'fixed' : 'closed' }}] {{ $json.alert }} on {{ $json.host }}: {{ $json.outcome }}",
+        "emailFormat": "text",
+        "text": "={{ $json.summary }}.\nNow {{ $json.outcome }}, {{ $json.seconds }} seconds after the incident was opened.\n\nWhat was tried (UTC):\n{{ $json.history }}\n\nIncident {{ $json.incident_id }} · {{ $json.alert }} · {{ $json.host }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "plantonistaMail0",
+          "name": "Mail"
+        }
+      }
+    },
+    {
+      "id": "Alert-note",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        20
+      ],
+      "parameters": {
+        "content": "## Respond to alerts\nAlertmanager repeats an alert while it lasts, so a failed attempt is retried by the next repeat. The limits live in the database function `on_alert`, not here: two deliveries at the same time cannot both act.",
+        "width": 860,
+        "height": 130
+      }
+    }
+  ],
+  "connections": {
+    "Alertmanager": {
+      "main": [
+        [
+          {
+            "node": "One item per alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per alert": {
+      "main": [
+        [
+          {
+            "node": "Decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide": {
+      "main": [
+        [
+          {
+            "node": "Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run the playbook": {
+      "main": [
+        [
+          {
+            "node": "Record the result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decision": {
+      "main": [
+        [
+          {
+            "node": "Run the playbook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call a person",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report the end",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "plantonistaFail0"
+  }
+}

@@ -1,0 +1,38 @@
+- name: Install nginx and the metrics exporter
+  ansible.builtin.apt:
+    name: [nginx, prometheus-node-exporter]
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Site configuration
+  ansible.builtin.template:
+    src: site.conf.j2
+    dest: "{{ web_site_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload nginx
+  tags: config
+
+- name: Enable the site
+  ansible.builtin.file:
+    src: "{{ web_site_path }}"
+    dest: /etc/nginx/sites-enabled/site.conf
+    state: link
+  notify: Reload nginx
+  tags: config
+
+- name: Remove the default site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload nginx
+  tags: config
+
+# Not tagged "config": a stopped service is an incident for monitoring, not drift.
+- name: Services running
+  ansible.builtin.service:
+    name: "{{ item }}"
+    state: started
+  loop: [nginx, prometheus-node-exporter]

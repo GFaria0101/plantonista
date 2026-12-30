@@ -1,0 +1,5 @@
+*
+!ansible
+!runner
+!host
+**/__pycache__

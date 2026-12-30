@@ -1,0 +1,30 @@
+global:
+  smtp_smarthost: mail:1025
+  smtp_from: alertmanager@plantonista.lab
+  smtp_require_tls: false
+
+route:
+  receiver: n8n
+  group_by: [alertname, host]
+  group_wait: 1s
+  group_interval: 10s
+  repeat_interval: 20s # The repeats drive the retries: n8n needs no loop of its own.
+  routes:
+    # Must not depend on the thing that is broken.
+    - matchers: [alertname="AutomationDown"]
+      receiver: person
+      repeat_interval: 1h
+
+receivers:
+  - name: n8n
+    webhook_configs:
+      - url: http://n8n:5678/webhook/alerts
+        http_config:
+          authorization: {type: Bearer, credentials_file: /run/secrets/webhook_token}
+  - name: person
+    email_configs:
+      - to: oncall@plantonista.lab
+        send_resolved: true
+        headers: {Subject: '{{ if eq .Status "firing" }}[ACT NOW]{{ else }}[closed]{{ end }} {{ .CommonAnnotations.summary }}'}
+        html: ""
+        text: "Sent by Alertmanager directly, without n8n."

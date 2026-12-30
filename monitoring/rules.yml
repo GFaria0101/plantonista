@@ -1,0 +1,27 @@
+groups:
+  - name: servers
+    rules:
+      - alert: SiteDown
+        expr: probe_success{job="site"} == 0
+        for: 10s
+        annotations: {summary: "The site on {{ $labels.host }} does not answer"}
+
+      - alert: LogDiskFull
+        expr: >-
+          100 * (1 - node_filesystem_avail_bytes{mountpoint="/var/log/nginx"}
+          / node_filesystem_size_bytes{mountpoint="/var/log/nginx"}) > 85
+        for: 10s
+        annotations: {summary: "The log disk on {{ $labels.host }} is {{ $value | printf \"%.0f\" }}% full"}
+
+      # No policy covers this one, so it always goes to a person.
+      - alert: ServerNotReporting
+        expr: up{job="server"} == 0
+        for: 30s
+        annotations: {summary: "{{ $labels.host }} stopped sending metrics"}
+
+  - name: automation
+    rules:
+      - alert: AutomationDown
+        expr: probe_success{job="automation"} == 0
+        for: 15s
+        annotations: {summary: "{{ $labels.host }} is down: incidents are not being handled automatically"}

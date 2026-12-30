@@ -1,0 +1,4 @@
+web_site_path: /etc/nginx/sites-available/site.conf
+web_log_dir: /var/log/nginx
+web_health_url: http://127.0.0.1/healthz
+web_log_disk_max_percent: 70

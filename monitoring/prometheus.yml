@@ -1,0 +1,30 @@
+global: {scrape_interval: 5s, scrape_timeout: 4s, evaluation_interval: 5s}
+rule_files: [rules.yml]
+alerting:
+  alertmanagers: [{static_configs: [{targets: [alertmanager:9093]}]}]
+
+scrape_configs:
+  - job_name: site
+    metrics_path: /probe
+    params: {module: [http_2xx]}
+    static_configs:
+      - {targets: [web1], labels: {host: web1}}
+      - {targets: [web2], labels: {host: web2}}
+    relabel_configs:
+      - {source_labels: [__address__], target_label: __param_target, replacement: "http://$1/healthz"}
+      - {target_label: __address__, replacement: blackbox:9115}
+
+  - job_name: automation # Who watches the watchman?
+    metrics_path: /probe
+    params: {module: [http_2xx]}
+    static_configs:
+      - {targets: ["n8n:5678"], labels: {host: n8n}}
+      - {targets: ["runner:8000"], labels: {host: runner}}
+    relabel_configs:
+      - {source_labels: [__address__], target_label: __param_target, replacement: "http://$1/healthz"}
+      - {target_label: __address__, replacement: blackbox:9115}
+
+  - job_name: server
+    static_configs:
+      - {targets: ["web1:9100"], labels: {host: web1}}
+      - {targets: ["web2:9100"], labels: {host: web2}}

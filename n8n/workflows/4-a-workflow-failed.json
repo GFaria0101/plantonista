@@ -1,0 +1,60 @@
+{
+  "id": "plantonistaFail0",
+  "name": "4 · A workflow failed",
+  "active": false,
+  "nodes": [
+    {
+      "id": "Fail0-1",
+      "name": "Any workflow failed",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "Fail0-2",
+      "name": "Call a person",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        220,
+        200
+      ],
+      "parameters": {
+        "fromEmail": "plantonista@plantonista.lab",
+        "toEmail": "oncall@plantonista.lab",
+        "subject": "=[ACT NOW] The automation itself failed: {{ $json.workflow.name }}",
+        "emailFormat": "text",
+        "text": "={{ $json.workflow.name }} stopped at \"{{ $json.execution?.lastNodeExecuted ?? 'the trigger' }}\":\n{{ $json.execution?.error?.message ?? $json.trigger?.error?.message }}\n\nAn incident may be waiting without anyone looking at it.\n{{ $json.execution?.url ?? '' }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "plantonistaMail0",
+          "name": "Mail"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Any workflow failed": {
+      "main": [
+        [
+          {
+            "node": "Call a person",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

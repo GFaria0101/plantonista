@@ -1,0 +1,28 @@
+- name: Free the log disk
+  hosts: web
+  gather_facts: false
+  tasks:
+    - name: Find rotated logs
+      ansible.builtin.find:
+        paths: "{{ web_log_dir }}"
+        patterns: ["*.log.[0-9]*"]
+      register: rotated
+
+    - name: Delete rotated logs
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ rotated.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+
+    - name: Measure the disk
+      ansible.builtin.command: df --output=pcent {{ web_log_dir }}
+      changed_when: false
+      register: usage
+
+    # Anything other than rotated logs may matter to someone, so a person decides.
+    - name: Check that it was enough
+      ansible.builtin.assert:
+        that: usage.stdout_lines[-1] | regex_search('\d+') | int < web_log_disk_max_percent
+        fail_msg: "still {{ usage.stdout_lines[-1] | trim }} full after deleting {{ rotated.matched }} rotated logs"

@@ -1,0 +1,36 @@
+rule_files: [rules.yml]
+evaluation_interval: 5s
+tests:
+  - name: One failed check is not an incident
+    interval: 5s
+    input_series:
+      - {series: 'probe_success{job="site", host="web1"}', values: "1 0 1 1 1 1"}
+    alert_rule_test:
+      - {eval_time: 5s, alertname: SiteDown}
+      - {eval_time: 25s, alertname: SiteDown}
+
+  - name: A site that stays down is
+    interval: 5s
+    input_series:
+      - {series: 'probe_success{job="site", host="web1"}', values: "1 0 0 0 0 0"}
+      - {series: 'probe_success{job="site", host="web2"}', values: "1 1 1 1 1 1"}
+    alert_rule_test:
+      - eval_time: 20s
+        alertname: SiteDown
+        exp_alerts:
+          - exp_labels: {job: site, host: web1}
+            exp_annotations: {summary: The site on web1 does not answer}
+
+  - name: The log disk alert opens above 85%
+    interval: 5s
+    input_series:
+      - {series: 'node_filesystem_size_bytes{mountpoint="/var/log/nginx", host="web1"}', values: "100x6"}
+      - {series: 'node_filesystem_avail_bytes{mountpoint="/var/log/nginx", host="web1"}', values: "10x6"}
+      - {series: 'node_filesystem_size_bytes{mountpoint="/var/log/nginx", host="web2"}', values: "100x6"}
+      - {series: 'node_filesystem_avail_bytes{mountpoint="/var/log/nginx", host="web2"}', values: "16x6"}
+    alert_rule_test:
+      - eval_time: 20s
+        alertname: LogDiskFull
+        exp_alerts:
+          - exp_labels: {mountpoint: /var/log/nginx, host: web1}
+            exp_annotations: {summary: The log disk on web1 is 90% full}

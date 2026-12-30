@@ -1,0 +1,106 @@
+name: plantonista
+
+x-host: &host # A bare server: SSH, sudo and Python. Ansible installs everything else.
+  build: {context: ., dockerfile: host/Dockerfile}
+  image: plantonista-host
+  init: true
+  restart: unless-stopped
+  # A small log disk of its own, so filling it up is quick and harmless.
+  tmpfs: ["/var/log/nginx:size=64m,mode=755"]
+  depends_on:
+    runner: {condition: service_healthy}
+
+services:
+  web1:
+    <<: *host
+    hostname: web1
+    ports: ["127.0.0.1:${WEB1_PORT:-8091}:80"]
+    volumes: ["public-key:/etc/ssh/authorized:ro", "web1-identity:/etc/ssh/identity"]
+
+  web2:
+    <<: *host
+    hostname: web2
+    ports: ["127.0.0.1:${WEB2_PORT:-8092}:80"]
+    volumes: ["public-key:/etc/ssh/authorized:ro", "web2-identity:/etc/ssh/identity"]
+
+  runner: # The only service that holds the SSH key.
+    build: {context: ., dockerfile: runner/Dockerfile}
+    image: plantonista-runner
+    init: true
+    restart: unless-stopped
+    environment:
+      RUNNER_TOKEN: ${RUNNER_TOKEN:?run python lab.py up}
+    volumes: ["private-key:/keys", "public-key:/public"]
+    healthcheck:
+      test: [CMD, curl, -fsS, "http://127.0.0.1:8000/healthz"]
+      interval: 3s
+      retries: 20
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run python lab.py up}
+    volumes: ["db:/var/lib/postgresql/data", "./db:/docker-entrypoint-initdb.d:ro"]
+    restart: unless-stopped
+    healthcheck: # TCP: during the first start the socket answers before the schema exists.
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U postgres -d plantonista"]
+      interval: 3s
+      retries: 30
+
+  n8n:
+    image: n8nio/n8n:3.7.8
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: db
+      DB_POSTGRESDB_DATABASE: n8n
+      DB_POSTGRESDB_USER: postgres
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD:?run python lab.py up}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?run python lab.py up}
+      WEBHOOK_URL: http://127.0.0.1:${N8N_PORT:-5678}/
+      N8N_LISTEN_ADDRESS: 0.0.0.0 # The default is IPv6, which some machines have disabled.
+      N8N_SECURE_COOKIE: "false" # The lab is plain HTTP on 127.0.0.1.
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      GENERIC_TIMEZONE: UTC
+      # Read by n8n/setup.sh, which python lab.py up runs.
+      WEBHOOK_TOKEN: ${WEBHOOK_TOKEN:?run python lab.py up}
+      RUNNER_TOKEN: ${RUNNER_TOKEN:?run python lab.py up}
+    volumes: ["./n8n:/setup:ro"]
+    ports: ["127.0.0.1:${N8N_PORT:-5678}:5678"]
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    volumes: ["./monitoring:/etc/prometheus:ro"]
+    ports: ["127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"]
+    restart: unless-stopped
+
+  blackbox:
+    image: prom/blackbox-exporter:v0.30.0
+    restart: unless-stopped
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    volumes: ["./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro"]
+    secrets: [webhook_token]
+    ports: ["127.0.0.1:${ALERTMANAGER_PORT:-9093}:9093"]
+    restart: unless-stopped
+
+  mail: # Catches every e-mail. Nothing leaves the machine.
+    image: axllent/mailpit:v1.35.1
+    environment: {MP_DISABLE_VERSION_CHECK: "true"}
+    ports: ["127.0.0.1:${MAIL_PORT:-8025}:8025"]
+    restart: unless-stopped
+
+secrets:
+  webhook_token: {environment: WEBHOOK_TOKEN}
+
+volumes:
+  db:
+  private-key:
+  public-key:
+  web1-identity:
+  web2-identity:

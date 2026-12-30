@@ -1,0 +1,34 @@
+- name: Restart nginx and prove that it answers
+  hosts: web
+  gather_facts: false
+  tasks:
+    - name: Restart, or explain why it is not possible
+      block:
+        - name: Check the configuration
+          ansible.builtin.command: nginx -t
+          changed_when: false
+
+        - name: Restart nginx
+          ansible.builtin.service:
+            name: nginx
+            state: restarted
+
+        - name: Wait for the health page
+          ansible.builtin.uri:
+            url: "{{ web_health_url }}"
+          register: health
+          until: health.status == 200
+          retries: 5
+          delay: 1
+
+      rescue:
+        - name: Find out who is using port 80
+          ansible.builtin.command: ss -Hltnp 'sport = :80'
+          changed_when: false
+          register: listener
+
+        - name: Report the cause
+          ansible.builtin.fail:
+            msg: >-
+              {{ ansible_failed_task.name }} failed.
+              Port 80: {{ listener.stdout | default('', true) | regex_replace('\s+', ' ') | default('nobody is listening', true) }}

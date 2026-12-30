@@ -1,0 +1,4 @@
+- name: Configure the web servers
+  hosts: web
+  serial: 1 # One at a time: a bad change stops at the first server.
+  roles: [web]

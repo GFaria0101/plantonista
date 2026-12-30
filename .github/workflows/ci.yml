@@ -1,0 +1,33 @@
+name: Incident drills
+on:
+  push: {branches: [main]}
+  pull_request:
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m unittest discover -s tests -v
+      - run: pipx run ansible-lint --offline
+        working-directory: ansible
+      - name: Alert rules
+        run: |
+          promtool() { docker run --rm -v "$PWD/monitoring:/m:ro" --entrypoint promtool prom/prometheus:v3.17.0 "$@"; }
+          promtool check config /m/prometheus.yml
+          promtool test rules /m/rules.test.yml
+  drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        incident: [site-down, disk-full, port-taken, config-drift, stale-approval, automation-down]
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 lab.py up
+      - run: python3 lab.py verify ${{ matrix.incident }}
+      - if: failure()
+        run: docker compose logs --tail 80
