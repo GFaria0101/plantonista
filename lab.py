@@ -127,14 +127,15 @@ class Lab:
     def up(self):
         # Maintenance: servers may be rebuilt here, and that is neither an incident nor drift.
         compose("stop", "prometheus", "n8n", quiet=True)
-        compose("up", "-d", "--build", "--wait", "web1", "web2", "runner", "db", "mail")
+        compose("build")
+        compose("up", "-d", "--no-build", "--wait", "web1", "web2", "runner", "db", "mail")
         print("\nAnsible is configuring the servers from scratch...", flush=True)
         compose("exec", "-T", "runner", "ansible-playbook", "site.yml")
-        compose("up", "-d", "n8n")
+        compose("up", "-d", "--no-build", "n8n")
         wait_until("n8n", lambda: http(f"{self.n8n}/healthz/readiness")[0] == 200)
         print("\nLoading the workflows into n8n...", flush=True)
         compose("exec", "-T", "n8n", "sh", "/setup/setup.sh", quiet=True)
-        compose("up", "-d")
+        compose("up", "-d", "--no-build")
         wait_until("the workflows", self.n8n_ready)
         status, body, _ = http(f"{self.n8n}/rest/owner/setup", {
             "email": "admin@plantonista.lab", "firstName": "Lab", "lastName": "Admin",

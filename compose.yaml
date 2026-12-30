@@ -1,8 +1,8 @@
 name: plantonista
 
 x-host: &host # A bare server: SSH, sudo and Python. Ansible installs everything else.
-  build: {context: ., dockerfile: host/Dockerfile}
   image: plantonista-host
+  pull_policy: never
   init: true
   restart: unless-stopped
   # A small log disk of its own, so filling it up is quick and harmless.
@@ -13,6 +13,9 @@ x-host: &host # A bare server: SSH, sudo and Python. Ansible installs everything
 services:
   web1:
     <<: *host
+    # Built here only. If both servers built it, the image tag could change between
+    # two "up" commands, and Compose would replace a server that is already configured.
+    build: {context: ., dockerfile: host/Dockerfile}
     hostname: web1
     ports: ["127.0.0.1:${WEB1_PORT:-8091}:80"]
     volumes: ["public-key:/etc/ssh/authorized:ro", "web1-identity:/etc/ssh/identity"]
