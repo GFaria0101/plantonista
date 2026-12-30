@@ -2,6 +2,8 @@
 
 **English** · [Português (Brasil)](README.pt-BR.md)
 
+[![Incident drills](https://github.com/GFaria0101/plantonista/actions/workflows/ci.yml/badge.svg)](https://github.com/GFaria0101/plantonista/actions/workflows/ci.yml)
+
 *Plantonista* is Portuguese for "the person on call".
 
 **The site goes down at 3 a.m. Who gets up to restart it? And if a restart does not help, who stops the robot from trying all night?**

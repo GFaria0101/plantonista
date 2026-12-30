@@ -2,6 +2,8 @@
 
 [English](README.md) · **Português (Brasil)**
 
+[![Incident drills](https://github.com/GFaria0101/plantonista/actions/workflows/ci.yml/badge.svg)](https://github.com/GFaria0101/plantonista/actions/workflows/ci.yml)
+
 **O site cai às 3 da manhã. Quem levanta para reiniciar? E, se reiniciar não resolver, quem impede o robô de tentar a noite inteira?**
 
 Uma pequena automação de plantão que roda na sua máquina. O Prometheus percebe o incidente, o n8n decide o que fazer e o Ansible executa por SSH. Quando a ação é arriscada, uma pessoa aprova antes. Quando não funciona, a automação para e chama alguém. Tudo roda localmente com Docker. Sem código de empresa, dados de clientes ou serviços pagos.

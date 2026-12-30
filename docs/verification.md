@@ -25,7 +25,12 @@ In that second run `config-drift` took 55 s to ask: the same diff had been fixed
 - Running `up` again with both servers recreated raised no alert and sent no e-mail.
 - `ansible-lint` passes with the `production` profile, and `promtool` accepts the rules and their tests.
 
+## Continuous integration
+
+GitHub Actions runs the tests and each incident on a new Linux installation. [This run](https://github.com/GFaria0101/plantonista/actions/runs/52988388293) passed all six.
+
+An earlier run failed in four of them. Both servers built the same image tag in parallel, so Compose could replace a server after Ansible had configured it. The image is now built once.
+
 ## Not verified
 
 - Windows and macOS have not been tested.
-- The GitHub Actions workflow has not run yet.
